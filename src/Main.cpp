@@ -1,11 +1,13 @@
 #include <Analyze.hpp>
 #include <Arduino.h>
 #include <arduinoFFT.h>
+#include <atomic>
 
 #include <Core.hpp>
 #include <Debug.hpp>
 #include <Display.hpp>
 #include <Mic.hpp>
+#include <SettingsSync.hpp>
 #include <Timing.hpp>
 
 #include "Light.h"
@@ -14,46 +16,55 @@
 Display::Display display;
 Settings settings;
 
-volatile bool started = false;
+std::atomic<bool> started{false};
 
-volatile int8_t readyFrameIndex = -1;
+std::atomic<int32_t> readyFrameIndex{-1};
 
 namespace counter {
     uint32_t updateBarInfoMillis = millis();
 
     /// Number of Display refreshes (reset every second)
-    uint16_t DisplayRefreshCount = 0;
+    std::atomic<uint32_t> DisplayRefreshCount{0};
 
     /// Number of FFTs (reset every second)
-    uint16_t FFTCount = 0;
+    std::atomic<uint32_t> FFTCount{0};
 
     /// Number of MicDatas (reset every second)
-    uint16_t MicDataCount = 0;
+    std::atomic<uint32_t> MicDataCount{0};
 
     // Number of LED updates per second
-    uint16_t LEDSUpdates = 0;
+    std::atomic<uint32_t> LEDSUpdates{0};
+
+    struct Snapshot {
+        uint32_t displayRefreshes;
+        uint32_t fftCount;
+        uint32_t micDataCount;
+        uint32_t ledUpdates;
+    };
 
     void incDisplayRefreshCount() {
-        DisplayRefreshCount++;
+        DisplayRefreshCount.fetch_add(1, std::memory_order_relaxed);
     }
 
     void incFFTCount() {
-        FFTCount++;
+        FFTCount.fetch_add(1, std::memory_order_relaxed);
     }
 
     void incMicDataCount() {
-        MicDataCount++;
+        MicDataCount.fetch_add(1, std::memory_order_relaxed);
     }
 
     void incLEDUpdates() {
-        LEDSUpdates++;
+        LEDSUpdates.fetch_add(1, std::memory_order_relaxed);
     }
 
-    void reset() {
-        DisplayRefreshCount = 0;
-        FFTCount = 0;
-        MicDataCount = 0;
-        LEDSUpdates = 0;
+    Snapshot takeSnapshot() {
+        return {
+            DisplayRefreshCount.exchange(0, std::memory_order_relaxed),
+            FFTCount.exchange(0, std::memory_order_relaxed),
+            MicDataCount.exchange(0, std::memory_order_relaxed),
+            LEDSUpdates.exchange(0, std::memory_order_relaxed),
+        };
     }
 
     bool check() {
@@ -70,6 +81,7 @@ namespace audio {
     constexpr uint8_t audioFrameCount = 2;
     Frame audioFrames[audioFrameCount];
     AnalyzedData data[audioFrameCount];
+    AnalyzeDataDynamic frameDynamic[audioFrameCount];
 
     float vReal[Consts::Samples];
     float vImag[Consts::Samples];
@@ -85,7 +97,7 @@ namespace audio {
     }
 }
 
-void drawDisplay(const AnalyzedData *data, const AnalyzeDataDynamic *dynamic, const uint8_t frameIndex) {
+void drawDisplay(const AnalyzedData *data, const AnalyzeDataDynamic *dynamic, const Frame &frame) {
     if (display.isSettingsMode()) {
         display.dmaWait();
         display.drawSettings();
@@ -93,7 +105,7 @@ void drawDisplay(const AnalyzedData *data, const AnalyzeDataDynamic *dynamic, co
     } else {
         display.dmaWait();
         display.drawMain(data, dynamic);
-        display.drawRawAudio(audio::audioFrames[frameIndex], dynamic->loudnessDivider, dynamic->off);
+        display.drawRawAudio(frame, dynamic->loudnessDivider, dynamic->off);
         display.drawDebugBars(data, dynamic);
         display.dmaWrite(true);
     }
@@ -194,7 +206,7 @@ void setup() {
     delay(50);
 
     Timing::setStart(0);
-    started = true;
+    started.store(true, std::memory_order_release);
 }
 
 
@@ -243,31 +255,35 @@ void loop() {
         Timing::start(Timing::Id::DrawLeds);
         // if (ledIndex == 0) {
         selectOutput(0);
-        renderStrip(one(), 0, settings.frontCentre, level, offset, 20.0f, 15, 3, 1.3f, true);
+        Settings ledSettings;
+        SettingsSync::lock();
+        ledSettings = settings;
+        SettingsSync::unlock();
+        renderStrip(one(), 0, ledSettings.frontCentre, level, offset, 20.0f, 15, 3, 1.3f, true);
         // renderStrip(one(), 0, settings.frontCentre, level, offset, 5.0f, 15, 3, 1.3f, true);
-        renderStrip(two(), 0, settings.leftFrontBack, level, offset, 2.0f, 15, 2, 1.0f, true);
+        renderStrip(two(), 0, ledSettings.leftFrontBack, level, offset, 2.0f, 15, 2, 1.0f, true);
         // one().startShow();
         two().startShow();
         sleep_us(100);
         // } else if (ledIndex == 1) {
         selectOutput(1);
-        renderStrip(two(), 1, settings.rightFrontBack, level, offset, 2.0f, 15, 2, 1.0f, true);
+        renderStrip(two(), 1, ledSettings.rightFrontBack, level, offset, 2.0f, 15, 2, 1.0f, true);
         two().startShow();
         sleep_us(100);
 
         // } else if (ledIndex == 2) {
         selectOutput(2);
-        renderStrip(one(), 2, settings.frontLeft, level, offset, 20.0f, 8, 3, 1.3f, true);
+        renderStrip(one(), 2, ledSettings.frontLeft, level, offset, 20.0f, 8, 3, 1.3f, true);
         // renderStrip(one(), 2, settings.frontLeft, level, offset, 5.0f, 8, 3, 1.3f, true);
-        renderStrip(two(), 2, settings.rightMiddle, level, offset, 1.0f, 15, 2, 1.0f, true);
+        renderStrip(two(), 2, ledSettings.rightMiddle, level, offset, 1.0f, 15, 2, 1.0f, true);
         // one().startShow();
         two().startShow();
         sleep_us(100);
         // } else {
         selectOutput(3);
-        renderStrip(one(), 3, settings.frontRight, level, offset, 20.0f, 8, 3, 1.3f, true);
+        renderStrip(one(), 3, ledSettings.frontRight, level, offset, 20.0f, 8, 3, 1.3f, true);
         // renderStrip(one(), 3, settings.frontRight, level, offset, 5.0f, 8, 3, 1.3f, true);
-        renderStrip(two(), 3, settings.leftMiddle, level, offset, 1.0f, 15, 2, 1.0f, true);
+        renderStrip(two(), 3, ledSettings.leftMiddle, level, offset, 1.0f, 15, 2, 1.0f, true);
         // one().startShow();
         two().startShow();
         sleep_us(100);
@@ -277,11 +293,10 @@ void loop() {
     }
 
 
-    // TODO investigate
-    __sync_synchronize();
-    if (readyFrameIndex == -1) {
-        readyFrameIndex = frameIndex;
-        __sync_synchronize();
+    int32_t expectedReadyFrame = -1;
+    audio::frameDynamic[frameIndex] = dynamic;
+    if (readyFrameIndex.compare_exchange_strong(
+            expectedReadyFrame, frameIndex, std::memory_order_acq_rel, std::memory_order_relaxed)) {
         frameIndex = frameIndex + 1;
         if (frameIndex >= audio::audioFrameCount) {
             frameIndex = 0;
@@ -291,7 +306,7 @@ void loop() {
 
 
 void setup1() {
-    while (!started) {
+    while (!started.load(std::memory_order_acquire)) {
         delay(500);
     }
     Console::println("Starting loop1");
@@ -299,33 +314,45 @@ void setup1() {
 }
 
 
-uint8_t displayIndex = 0;
+static Frame displayFrameSnapshot;
+static AnalyzedData displayDataSnapshot;
+static AnalyzeDataDynamic displayDynamicSnapshot;
 
 void loop1() {
-    while (readyFrameIndex == -1) {
+    int32_t readyIndex;
+    while ((readyIndex = readyFrameIndex.load(std::memory_order_acquire)) == -1) {
+        // The display has no work to do yet; yield core 1 instead of spinning.
+        delay(1);
     }
-    __sync_synchronize();
-    uint8_t fi = (uint8_t) readyFrameIndex;
-    readyFrameIndex = -1;
-    __sync_synchronize();
 
-    // clone here to prevent modification
-    auto d = dynamic;
     if (!display.dmaBusy()) {
+        // Copy the complete published frame before releasing its slot. The producer
+        // may reuse that slot as soon as readyFrameIndex is cleared.
+        displayFrameSnapshot = audio::audioFrames[readyIndex];
+        displayDataSnapshot = audio::data[readyIndex];
+        displayDynamicSnapshot = audio::frameDynamic[readyIndex];
+        readyFrameIndex.store(-1, std::memory_order_release);
+
         counter::incDisplayRefreshCount();
-        drawDisplay(&audio::data[fi], &d, fi);
+        drawDisplay(&displayDataSnapshot, &displayDynamicSnapshot, displayFrameSnapshot);
+    } else {
+        // Keep the UI's status value current even when this display frame is dropped.
+        displayDynamicSnapshot = audio::frameDynamic[readyIndex];
+        // Drop this display update when DMA is still busy; the producer can publish
+        // a newer frame without waiting for a frame that cannot be displayed.
+        readyFrameIndex.store(-1, std::memory_order_release);
     }
 
     if (counter::check()) {
         display.dmaWait();
+        const auto stats = counter::takeSnapshot();
         display.updateFPS(
-            dynamic.loudnessDivider,
-            counter::DisplayRefreshCount,
-            counter::LEDSUpdates,
-            counter::FFTCount,
-            counter::MicDataCount
+            displayDynamicSnapshot.loudnessDivider,
+            static_cast<uint16_t>(stats.displayRefreshes),
+            static_cast<uint16_t>(stats.ledUpdates),
+            static_cast<uint16_t>(stats.fftCount),
+            static_cast<uint16_t>(stats.micDataCount)
         );
-        counter::reset();
         updateBrightness();
     }
 }

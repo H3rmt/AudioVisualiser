@@ -3,6 +3,7 @@
 #include <Arduino.h>
 
 #include "Core.hpp"
+#include <SettingsSync.hpp>
 #include "Util.hpp"
 
 #include <Timing.hpp>
@@ -223,6 +224,7 @@ void SettingsUI::SettingsUI::handleTouch(const int x, const int y, const int spr
         LEDSettings *setting = settingForPage(settings, pageIndex);
         if (setting == nullptr) return;
 
+        SettingsSync::lock();
         switch (action) {
             case Action::LedModeNormal:
                 setting->mode = LEDMode::Normal;
@@ -248,11 +250,17 @@ void SettingsUI::SettingsUI::handleTouch(const int x, const int y, const int spr
             default:
                 break;
         }
+        SettingsSync::unlock();
     }
 }
 
 void SettingsUI::SettingsUI::draw(TFT_eSprite &spr) {
     Timing::start(Timing::Id::SettingsDraw);
+    Settings settingsSnapshot;
+    SettingsSync::lock();
+    settingsSnapshot = *settings;
+    SettingsSync::unlock();
+
     const int h = spr.height();
     const int w = spr.width();
 
@@ -325,25 +333,25 @@ void SettingsUI::SettingsUI::draw(TFT_eSprite &spr) {
     const int contentW = min(sidebarX, w);
     switch (pageIndex) {
         case 0:
-            drawLEDPage(spr, "Front Centre", &settings->frontCentre, contentW, h);
+            drawLEDPage(spr, "Front Centre", &settingsSnapshot.frontCentre, contentW, h);
             break;
         case 1:
-            drawLEDPage(spr, "Front Left", &settings->frontLeft, contentW, h);
+            drawLEDPage(spr, "Front Left", &settingsSnapshot.frontLeft, contentW, h);
             break;
         case 2:
-            drawLEDPage(spr, "Front Right", &settings->frontRight, contentW, h);
+            drawLEDPage(spr, "Front Right", &settingsSnapshot.frontRight, contentW, h);
             break;
         case 3:
-            drawLEDPage(spr, "Left Centre", &settings->leftMiddle, contentW, h);
+            drawLEDPage(spr, "Left Centre", &settingsSnapshot.leftMiddle, contentW, h);
             break;
         case 4:
-            drawLEDPage(spr, "Left Front Back", &settings->leftFrontBack, contentW, h);
+            drawLEDPage(spr, "Left Front Back", &settingsSnapshot.leftFrontBack, contentW, h);
             break;
         case 5:
-            drawLEDPage(spr, "Right Centre", &settings->rightMiddle, contentW, h);
+            drawLEDPage(spr, "Right Centre", &settingsSnapshot.rightMiddle, contentW, h);
             break;
         case 6:
-            drawLEDPage(spr, "Right Front Back", &settings->rightFrontBack, contentW, h);
+            drawLEDPage(spr, "Right Front Back", &settingsSnapshot.rightFrontBack, contentW, h);
             break;
         case 7:
             drawPage8(spr, contentW, h);
