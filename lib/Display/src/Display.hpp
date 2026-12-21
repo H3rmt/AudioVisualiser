@@ -84,7 +84,9 @@ namespace Display {
         /// wait for last DMA to finish
         void dmaWait();
 
-        /// start DMA write
+        /// Start DMA from the currently selected sprite. When flip is true,
+        /// subsequent drawing targets the other sprite; do not modify the DMA
+        /// source sprite until dmaBusy() becomes false.
         void dmaWrite(bool flip);
 
         /// Poll touchscreen (no IRQ) and handle top-bar actions.

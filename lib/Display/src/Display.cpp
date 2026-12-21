@@ -253,7 +253,9 @@ void Display::Display::drawRawAudio(
 
 
 void Display::Display::drawSettings() {
-    handleTouch();
+    // Touch shares the TFT SPI peripheral; sprite rendering is safe during DMA,
+    // but polling the touch controller is not.
+    if (!dmaBusy()) handleTouch();
     settingsUI.draw(spr[sprSel]);
 }
 
@@ -264,7 +266,8 @@ void Display::Display::drawMain(const AnalyzedData *data, const AnalyzeDataDynam
     // reduce get touch calls
     if (c > 10) {
         c = 0;
-        handleTouch();
+        // Touch shares the TFT SPI peripheral; do not access it while DMA owns it.
+        if (!dmaBusy()) handleTouch();
     }
     Timing::start(Timing::Id::DisplayMain);
 

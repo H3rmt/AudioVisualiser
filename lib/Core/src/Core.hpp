@@ -24,8 +24,9 @@ namespace Console {
 
 namespace Consts {
     constexpr int32_t Samples = 1024;
-    constexpr int32_t SamplesCapturedOffset = 256;
-    constexpr int32_t SamplesCaptured = 1536;
+    // Number of fresh microphone samples added for each FFT window (50% overlap).
+    constexpr int32_t SamplesHop = Samples / 2;
+    constexpr int32_t SamplesCaptured = Samples;
 
     constexpr int32_t MaxFrequencyIndex = 90;
     // In theory yes, but we dont have more space on display
