@@ -23,9 +23,9 @@ namespace Console {
 }
 
 namespace Consts {
-    constexpr int32_t Samples = 1024;
-    constexpr int32_t SamplesCapturedOffset = 256;
-    constexpr int32_t SamplesCaptured = 1536;
+    // Capture and analyze one independent 512-sample batch at a time.
+    constexpr int32_t Samples = 512;
+    constexpr int32_t SamplesCaptured = Samples;
 
     constexpr int32_t MaxFrequencyIndex = 90;
     // In theory yes, but we dont have more space on display

@@ -4,7 +4,7 @@
 
 namespace Timing {
     enum class Id : uint8_t {
-        // core 1
+        // Core 0: capture, analysis and LEDs.
         AnalyzeCalculate,
         AnalyzeCheckChanges,
         AnalyzeFrequencies,
@@ -12,7 +12,7 @@ namespace Timing {
         DrawLedsOff,
         MicStep,
         FFT,
-        // core 0
+        // Core 1: display and settings UI.
         DisplayWait,
         DisplayMain,
         SettingsDraw,
@@ -92,12 +92,10 @@ namespace Timing {
     }
 
     inline void start(const Id id) {
-        return;
         System::instance().start(id, rp2040.cpuid());
     }
 
     inline void stop(const Id id) {
-        return;
         System::instance().stop(id, rp2040.cpuid());
     }
 

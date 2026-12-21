@@ -22,7 +22,8 @@ bool Mic::readSample(float &sample) {
     if (!in.read32(&l, &r)) {
         return false;
     }
-    sample = l / 2.147483e9; // 2^31
+    // Keep normalization in single precision; double division is costly on RP2350.
+    sample = static_cast<float>(l) * (1.0f / 2147483648.0f); // 2^31
     // sample = (l >> 14) / 131071.9; // 2^31 >> 14
     return true;
 }
