@@ -225,10 +225,10 @@ void Display::Display::drawRawAudio(
 ) {
     Timing::start(Timing::Id::DisplayRawAudio);
 
-    int32_t startSample = 0;
+    uint32_t startSample = 0;
     float maxAbsValue = 0.0f;
     // Find the index of the maximum absolute value in 1/4 of the frame
-    for (int32_t i = 0; i < Consts::SamplesCaptured / 4; i++) {
+    for (uint32_t i = 0; i < Consts::SamplesCaptured / 4; i++) {
         if (frame.samples[i] > maxAbsValue) {
             maxAbsValue = frame.samples[i];
             startSample = i;
@@ -238,15 +238,18 @@ void Display::Display::drawRawAudio(
 
     const float mul = 131072.0f / static_cast<float>(loudnessDivider);
     for (uint16_t x = 0; x < spriteWidth; x += 1) {
+        const uint32_t sampleIndex =
+                (startSample + static_cast<uint32_t>(x) * Consts::SamplesCaptured / spriteWidth) %
+                Consts::SamplesCaptured;
+        const uint32_t nextSampleIndex =
+                (startSample + static_cast<uint32_t>(x + 1) * Consts::SamplesCaptured / spriteWidth) %
+                Consts::SamplesCaptured;
         spr[sprSel].drawLine(
             x,
-            max(0, min(spriteHeight, (spriteHeight / 2) - static_cast<int16_t>(frame.samples[startSample] * mul))),
+            max(0, min(spriteHeight, (spriteHeight / 2) - static_cast<int16_t>(frame.samples[sampleIndex] * mul))),
             x + 1,
-            max(0, min(spriteHeight, (spriteHeight / 2) - static_cast<int16_t>(frame.samples[startSample + 4] * mul))),
+            max(0, min(spriteHeight, (spriteHeight / 2) - static_cast<int16_t>(frame.samples[nextSampleIndex] * mul))),
             color);
-        startSample += 4;
-        if (startSample >= (Consts::SamplesCaptured) - 8)
-            startSample = 0;
     }
     Timing::stop(Timing::Id::DisplayRawAudio);
 }

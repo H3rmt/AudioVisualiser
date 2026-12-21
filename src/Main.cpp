@@ -100,10 +100,6 @@ namespace audio {
     float vImag[Consts::Samples];
     auto FFT = ArduinoFFT<float>(vReal, vImag, Consts::Samples, Consts::SamplingFrequency, false);
 
-    // Keep the preceding half-window so each FFT advances by SamplesHop.
-    float previousSamples[Consts::SamplesHop]{};
-    bool hasPreviousSamples = false;
-
     FrameSlot *acquireWritableFrame() {
         for (auto &slot : frames) {
             uint32_t expected = SlotState::Free;
@@ -176,18 +172,8 @@ namespace audio {
         }
     }
 
-    void captureWindow(Frame &frame) {
-        if (!hasPreviousSamples) {
-            // Prime a complete first FFT window; subsequent windows use 50% overlap.
-            captureSamples(frame.samples, Consts::Samples);
-            memcpy(previousSamples, frame.samples + Consts::SamplesHop, sizeof(previousSamples));
-            hasPreviousSamples = true;
-            return;
-        }
-
-        memcpy(frame.samples, previousSamples, sizeof(previousSamples));
-        captureSamples(frame.samples + Consts::SamplesHop, Consts::SamplesHop);
-        memcpy(previousSamples, frame.samples + Consts::SamplesHop, sizeof(previousSamples));
+    void captureFrame(Frame &frame) {
+        captureSamples(frame.samples, Consts::SamplesCaptured);
     }
 
     void fft() {
@@ -325,7 +311,7 @@ void loop() {
     Frame &frame = slot->frame;
 
     Timing::start(Timing::Id::MicStep);
-    audio::captureWindow(frame);
+    audio::captureFrame(frame);
     Timing::stop(Timing::Id::MicStep);
     counter::incMicDataCount();
 
